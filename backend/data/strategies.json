@@ -1,0 +1,44 @@
+[
+  {
+    "id": "strat-xauusd-ai",
+    "name": "XAUUSD AI Confluence (1:2 RR)",
+    "strategy_type": "ai_confluence",
+    "symbol": "XAUUSD",
+    "timeframe": "M5",
+    "volume": 0.01,
+    "sl_pips": 30.0,
+    "tp_pips": 60.0,
+    "fast_ema": 9,
+    "slow_ema": 21,
+    "rsi_period": 14,
+    "enabled": false
+  },
+  {
+    "id": "strat-eurusd-ema",
+    "name": "EURUSD EMA 9/21 + RSI",
+    "strategy_type": "ema_rsi",
+    "symbol": "EURUSD",
+    "timeframe": "M5",
+    "volume": 0.02,
+    "sl_pips": 20.0,
+    "tp_pips": 40.0,
+    "fast_ema": 9,
+    "slow_ema": 21,
+    "rsi_period": 14,
+    "enabled": false
+  },
+  {
+    "id": "strat-xauusd-brk",
+    "name": "XAUUSD Range Breakout",
+    "strategy_type": "breakout",
+    "symbol": "XAUUSD",
+    "timeframe": "M15",
+    "volume": 0.01,
+    "sl_pips": 35.0,
+    "tp_pips": 70.0,
+    "fast_ema": 9,
+    "slow_ema": 21,
+    "rsi_period": 14,
+    "enabled": false
+  }
+]
