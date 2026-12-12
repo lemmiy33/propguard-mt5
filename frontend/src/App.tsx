@@ -91,6 +91,13 @@ export default function App() {
   // AI Market Analyst state
   const [aiAnalysis, setAiAnalysis] = useState<AIAnalysis | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiChatInput, setAiChatInput] = useState("");
+  const [aiChatMessages, setAiChatMessages] = useState<Array<{ role: "user" | "ai"; text: string }>>([
+    {
+      role: "ai",
+      text: "Ask me to manage trades! Try: 'set tp to all my positions to 3799.92' or 'move sl to breakeven'.",
+    },
+  ]);
 
   // Order ticket state
   const [volume, setVolume] = useState("0.02");
@@ -261,6 +268,48 @@ export default function App() {
     }
   }
 
+  async function submitAiCommand(customPrompt?: string) {
+    const text = (customPrompt ?? aiChatInput).trim();
+    if (!text) return;
+    if (!customPrompt) setAiChatInput("");
+    setAiChatMessages((prev) => [...prev.slice(-6), { role: "user", text }]);
+
+    try {
+      const res = await fetch("/api/ai/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: text, dry_run: true }),
+      });
+      const data = await res.json();
+      if (!data.ok || !data.requires_confirm) {
+        setAiChatMessages((prev) => [...prev.slice(-6), { role: "ai", text: data.reply }]);
+        return;
+      }
+
+      setPendingConfirm({
+        title: "AI Command — Confirm MT5 Action",
+        summary: data.summary || text,
+        questions: [
+          ...(data.actions || []).slice(0, 4),
+          `Confirm executing this AI command on your live MT5 positions?`,
+        ],
+        severity: "amber",
+        confirmLabel: "Execute AI Command",
+        onConfirm: async () => {
+          const execRes = await fetch("/api/ai/command", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt: text, dry_run: false }),
+          });
+          const execData = await execRes.json();
+          setAiChatMessages((prev) => [...prev.slice(-6), { role: "ai", text: execData.reply }]);
+        },
+      });
+    } catch (e) {
+      setAiChatMessages((prev) => [...prev.slice(-6), { role: "ai", text: `Error: ${e}` }]);
+    }
+  }
+
   function applyAiSetup() {
     if (!aiAnalysis?.setup) return;
     const setup = aiAnalysis.setup;
@@ -288,6 +337,18 @@ export default function App() {
     if (!risk || risk.daily_limit_pct <= 0) return 0;
     return Math.min(100, (risk.daily_drawdown_pct / risk.daily_limit_pct) * 100);
   }, [risk]);
+
+  const positionsTotals = useMemo(() => {
+    let totalTp = 0;
+    let totalSl = 0;
+    let missingSl = 0;
+    for (const p of positions) {
+      totalTp += p.tp_usd ?? 0;
+      totalSl += p.sl_usd ?? 0;
+      if (!p.sl || p.sl <= 0) missingSl += 1;
+    }
+    return { totalTp, totalSl, missingSl };
+  }, [positions]);
 
   const challengeStats = useMemo(() => {
     const base = rules?.account_size ?? 2000;
@@ -1001,17 +1062,30 @@ export default function App() {
 
           {/* Open Positions */}
           <section className="panel">
-            <div className="panel-header">
+            <div className="panel-header" style={{ flexWrap: "wrap" }}>
               <span className="panel-title">
                 Open Positions ({positions.length}/{risk?.max_open_positions ?? 5})
               </span>
-              <button
-                className="btn-danger btn-sm"
-                disabled={positions.length === 0}
-                onClick={flattenAll}
-              >
-                <AlertTriangle size={13} /> Flatten All
-              </button>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                {positions.length > 0 && (
+                  <>
+                    <span className="badge badge-green mono">
+                      Total TP: {positionsTotals.totalTp >= 0 ? "+" : ""}${fmtMoney(positionsTotals.totalTp)}
+                    </span>
+                    <span className="badge badge-red mono">
+                      Total SL: {positionsTotals.totalSl >= 0 ? "+" : ""}${fmtMoney(positionsTotals.totalSl)}
+                      {positionsTotals.missingSl > 0 ? ` (${positionsTotals.missingSl} no SL)` : ""}
+                    </span>
+                  </>
+                )}
+                <button
+                  className="btn-danger btn-sm"
+                  disabled={positions.length === 0}
+                  onClick={flattenAll}
+                >
+                  <AlertTriangle size={13} /> Flatten All
+                </button>
+              </div>
             </div>
             <div className="table-wrap">
               <table>
@@ -1290,10 +1364,80 @@ export default function App() {
                       borderRadius: 6,
                       background: "var(--amber-soft)",
                       color: "#fde68a",
-                      border: "1px solid rgba(245, 158, 11, 0.25)",
+                      border: "1px solid rgba(255, 176, 32, 0.25)",
                     }}
                   >
                     <strong>Coach:</strong> {aiAnalysis.coach_note}
+                  </div>
+
+                  {/* AI Command Chat */}
+                  <div
+                    style={{
+                      marginTop: 4,
+                      padding: "8px 9px",
+                      borderRadius: 8,
+                      background: "var(--bg-input)",
+                      border: "1px solid var(--border-strong)",
+                    }}
+                  >
+                    <div className="row between" style={{ marginBottom: 6 }}>
+                      <strong style={{ fontSize: 11, color: "var(--amber)" }}>
+                        AI Trade Command Chat
+                      </strong>
+                      <div className="row" style={{ gap: 4 }}>
+                        <button
+                          className="btn-ghost btn-sm"
+                          style={{ padding: "2px 6px", fontSize: 10 }}
+                          onClick={() => submitAiCommand("move sl to breakeven")}
+                        >
+                          BE SL
+                        </button>
+                        <button
+                          className="btn-ghost btn-sm"
+                          style={{ padding: "2px 6px", fontSize: 10 }}
+                          onClick={() => submitAiCommand("close profitable")}
+                        >
+                          Close +$
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        maxHeight: 90,
+                        overflowY: "auto",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                        marginBottom: 6,
+                        fontSize: 11,
+                      }}
+                    >
+                      {aiChatMessages.map((m, i) => (
+                        <div
+                          key={i}
+                          style={{
+                            color: m.role === "user" ? "#9bb3ff" : "var(--text-primary)",
+                          }}
+                        >
+                          <strong>{m.role === "user" ? "You:" : "AI:"}</strong> {m.text}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="row" style={{ gap: 6 }}>
+                      <input
+                        placeholder="e.g. set tp to all my positions to 3799.92"
+                        value={aiChatInput}
+                        onChange={(e) => setAiChatInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") submitAiCommand();
+                        }}
+                      />
+                      <button className="btn-ai btn-sm" onClick={() => submitAiCommand()}>
+                        Run
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

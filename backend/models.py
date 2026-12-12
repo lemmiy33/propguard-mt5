@@ -110,6 +110,8 @@ class PositionInfo(BaseModel):
     current_price: float
     sl: float
     tp: float
+    sl_usd: float = 0.0
+    tp_usd: float = 0.0
     profit: float
     swap: float = 0.0
     comment: str = ""

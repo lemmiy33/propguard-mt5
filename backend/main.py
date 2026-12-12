@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from ai_analyzer import analyze_market, compute_atr, compute_chart_overlays, compute_mtf_supply_volume
+from ai_command import handle_ai_command
 from config import load_config, save_config
 from models import (
     LogEntry,
@@ -79,6 +80,11 @@ class LotCalcRequest(BaseModel):
 
 class SimPnlTestRequest(BaseModel):
     delta_usd: float
+
+
+class AICommandRequest(BaseModel):
+    prompt: str
+    dry_run: bool = True
 
 
 @app.get("/api/health")
@@ -240,6 +246,17 @@ def update_rules(rules: PropFirmRules):
 @app.get("/api/news")
 def get_news(limit: int = 12):
     return {"items": fetch_myfxbook_news(limit=limit)}
+
+
+@app.post("/api/ai/command")
+def run_ai_command(req: AICommandRequest):
+    return handle_ai_command(
+        prompt=req.prompt,
+        dry_run=req.dry_run,
+        bridge=bridge,
+        risk_manager=risk_manager,
+        log_fn=add_log,
+    )
 
 
 @app.get("/api/ai/analysis")

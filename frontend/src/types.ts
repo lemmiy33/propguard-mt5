@@ -45,6 +45,8 @@ export interface PositionInfo {
   current_price: number;
   sl: number;
   tp: number;
+  sl_usd?: number;
+  tp_usd?: number;
   profit: number;
   swap: number;
   comment: string;

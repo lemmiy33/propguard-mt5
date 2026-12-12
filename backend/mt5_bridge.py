@@ -101,6 +101,18 @@ class MarketSimulator:
         else:
             pnl = diff * pos.volume * spec["contract"]
         pos.profit = round(pnl, 2)
+        if pos.sl > 0:
+            sl_diff = (pos.sl - pos.open_price) if pos.side == OrderSide.BUY else (pos.open_price - pos.sl)
+            sl_pnl = (sl_diff * pos.volume * spec["contract"]) / max(cur, 1.0) if pos.symbol.endswith("JPY") else sl_diff * pos.volume * spec["contract"]
+            pos.sl_usd = round(sl_pnl, 2)
+        else:
+            pos.sl_usd = 0.0
+        if pos.tp > 0:
+            tp_diff = (pos.tp - pos.open_price) if pos.side == OrderSide.BUY else (pos.open_price - pos.tp)
+            tp_pnl = (tp_diff * pos.volume * spec["contract"]) / max(cur, 1.0) if pos.symbol.endswith("JPY") else tp_diff * pos.volume * spec["contract"]
+            pos.tp_usd = round(tp_pnl, 2)
+        else:
+            pos.tp_usd = 0.0
 
     def get_tick(self, symbol: str) -> TickInfo:
         self.step_prices()
@@ -401,6 +413,17 @@ class MT5Bridge:
         result: list[PositionInfo] = []
         for p in positions:
             side = OrderSide.BUY if p.type == mt5.POSITION_TYPE_BUY else OrderSide.SELL
+            otype = mt5.ORDER_TYPE_BUY if side == OrderSide.BUY else mt5.ORDER_TYPE_SELL
+            sl_usd = 0.0
+            tp_usd = 0.0
+            if p.sl > 0:
+                val = mt5.order_calc_profit(otype, p.symbol, float(p.volume), float(p.price_open), float(p.sl))
+                if val is not None:
+                    sl_usd = round(float(val), 2)
+            if p.tp > 0:
+                val = mt5.order_calc_profit(otype, p.symbol, float(p.volume), float(p.price_open), float(p.tp))
+                if val is not None:
+                    tp_usd = round(float(val), 2)
             result.append(
                 PositionInfo(
                     ticket=int(p.ticket),
@@ -411,6 +434,8 @@ class MT5Bridge:
                     current_price=float(p.price_current),
                     sl=float(p.sl),
                     tp=float(p.tp),
+                    sl_usd=sl_usd,
+                    tp_usd=tp_usd,
                     profit=round(float(p.profit), 2),
                     swap=round(float(p.swap), 2),
                     comment=str(p.comment or ""),
